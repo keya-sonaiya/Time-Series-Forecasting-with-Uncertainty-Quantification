@@ -216,3 +216,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local/raw datasets
+/data/*.csv
+!/data/sample_m4_daily_upload.csv
+/data/raw/
