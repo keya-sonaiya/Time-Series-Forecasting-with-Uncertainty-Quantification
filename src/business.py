@@ -66,14 +66,26 @@ def cost_coverage_curve(
     X_test,
     alphas: Optional[Iterable[float]] = None,
     holding_cost: float = 0.1,
+    stockout_cost: float = 5.0,
 ) -> pd.DataFrame:
     """
     Compute coverage and expected inventory cost for a range of alpha values.
 
-    The optimal alpha is the row with the lowest expected interval-width cost.
+    Expected cost combines two competing terms so the curve is a genuine
+    trade-off rather than a monotonic function of interval width alone:
+
+    - Holding cost: wider intervals (lower alpha) mean more safety stock
+      carried, which costs ``holding_cost`` per unit of interval width.
+    - Stockout cost: undercovered intervals (higher alpha) mean the actual
+      value falls outside the interval more often, which costs
+      ``stockout_cost`` per unit of miscoverage probability.
+
+    The optimal alpha is the row with the lowest total expected cost.
     """
     if holding_cost < 0:
         raise ValueError("holding_cost must be non-negative.")
+    if stockout_cost < 0:
+        raise ValueError("stockout_cost must be non-negative.")
     if alphas is None:
         alphas = np.linspace(0.05, 0.50, 20)
 
@@ -84,13 +96,19 @@ def cost_coverage_curve(
     for alpha in alphas:
         _apply_alpha(predictor, float(alpha))
         _, lo, hi = predictor.predict(X_test)
+        empirical_coverage = coverage(y_true, lo, hi)
+        avg_width = sharpness(lo, hi)
+        expected_holding_cost = avg_width * holding_cost
+        expected_stockout_cost = (1.0 - empirical_coverage) * stockout_cost
         rows.append(
             {
                 "alpha": float(alpha),
                 "nominal_coverage": 1.0 - float(alpha),
-                "empirical_coverage": coverage(y_true, lo, hi),
-                "avg_interval_width": sharpness(lo, hi),
-                "expected_cost": float(np.mean((hi - lo) * holding_cost)),
+                "empirical_coverage": empirical_coverage,
+                "avg_interval_width": avg_width,
+                "expected_holding_cost": expected_holding_cost,
+                "expected_stockout_cost": expected_stockout_cost,
+                "expected_cost": expected_holding_cost + expected_stockout_cost,
             }
         )
     if old_alpha is not None:
